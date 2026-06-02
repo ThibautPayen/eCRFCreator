@@ -618,8 +618,8 @@ def create_edit_check_dictionary(data):
 
         dictionary[oid]["lower"] = guids[-1] if guids else None
         dictionary[oid]["path"] = "@".join(guids)
-
     return dictionary
+
 def create_objects_edit_check_dictionnary(edit_check_dictionary):
     dictionnary = dict()
     for k, v in edit_check_dictionary.items():
@@ -628,7 +628,6 @@ def create_objects_edit_check_dictionnary(edit_check_dictionary):
         except KeyError:
             dictionnary[v['path']] = list()
             dictionnary[v['path']].append(k)
-    print(dictionnary) # TODO
     return dictionnary
 
 
@@ -724,7 +723,8 @@ def print_doc_xml(xmlFile, docFile, head=None, annotated=False):
     # Find the head
     if head == None:
         for k, v in graph.items():
-            if v['tag'] == 'ProPatient':
+            #if v['tag'] == 'ProPatient':
+            if v['tag'] == 'ProTrial':
                 head = k
                 break
     from docx import Document
@@ -745,11 +745,11 @@ def print_doc_xml(xmlFile, docFile, head=None, annotated=False):
         add_summary_table(graph, document, head)
         document.add_page_break()
 
-        annotated = True
         if annotated:
             editChecks = create_edit_check_dictionary(data)
             objects_edit_check = create_objects_edit_check_dictionnary(editChecks)
         else:
+            editChecks = None
             objects_edit_check = None
 
         # Ajoute la fiche PAT au début du document 
@@ -759,8 +759,9 @@ def print_doc_xml(xmlFile, docFile, head=None, annotated=False):
                 PAT = k
                 break
         internal_func_doc(graph, document, editChecks, objects_edit_check, objectPath=PAT, lvl=2, buffer=list(), annotated=annotated)
+        document.add_page_break()
         # Ajoute les fiches descendants de head
-        internal_func_doc(graph, document, editChecks, objects_edit_check, objectPath=head, lvl=2, buffer=list(), annotated=annotated)
+        internal_func_doc(graph, document, editChecks, objects_edit_check, objectPath=head, lvl=0, buffer=list(), annotated=annotated)
         document.save(docFile)
 
 
@@ -776,30 +777,34 @@ def set_cell_background(cell, color="D9EAF7"):
 def findEditPath(objectEditsDict, path):
     edits = list()
     pathList = path.split('@')
-    if pathList[-1] == 'e13ca2ca-632b-428f-bc7b-d958090a57f1': print(path)
     for i in range(len(pathList)):
         try:
             k = '@'.join(pathList[i:])
             edits += objectEditsDict[k]
         except:
             pass
-    if pathList[-1] == 'e13ca2ca-632b-428f-bc7b-d958090a57f1': print(edits)
     return edits
 
 
 def generateComment(editDict, k):
     v = editDict[k]
-    action = v['ActionExpression']
-    if not(action):
-        action = 'None'
-    expression = v['DataExpression']
-    if not(expression):
-        expression = 'None'
-    comment = get_check_type(v['ProEditActionId']) + '\n' + 'ActionExpression:\n' + action + '\n' + 'DataExpression:\n' + expression
+    try:
+        action = BeautifulSoup(v['ActionExpression'], "html.parser").get_text()
+    except TypeError:
+        action = None
+    try:
+        expression = BeautifulSoup(v['DataExpression'], "html.parser").get_text()
+    except:
+        expression = None
+    comment = get_check_type(v['ProEditActionId']) + '\n'
+    if action: comment += 'ActionExpression:\n' + action
+    if expression: comment += '\n' + 'DataExpression:\n' + expression
     return comment
 
 
-def internal_func_doc(graph, documentName, editChecksDict=None, objectEditsDict=None, objectPath=None, lvl=0, buffer=list(), maxi=False, unique=True, uniqueList=list(), annotated=False):
+def internal_func_doc(graph, documentName, editChecksDict=None, objectEditsDict=None, objectPath=None, 
+                      lvl=0, buffer=list(), maxi=False, unique=True, uniqueList=list(), annotated=False,
+                      first=True):
     try:
         head = objectPath.split('@')[-1]
     except:
@@ -840,6 +845,8 @@ def internal_func_doc(graph, documentName, editChecksDict=None, objectEditsDict=
         if len(desc) > 0:
             if len(typ) == 0:
                 try:
+                    if lvl < 5 and not first:
+                        documentName.add_page_break()
                     hook = documentName.add_heading(desc, level=lvl)
                 except ValueError:
                     hook = documentName.add_heading(desc, level=9)
@@ -864,14 +871,16 @@ def internal_func_doc(graph, documentName, editChecksDict=None, objectEditsDict=
         hdr_cells = table.rows[0].cells
         hdr_cells[0].width = Cm(14)
         hook = hdr_cells[0].add_paragraph(buffer[0].replace("\\r\\n", "\n"))
-        try:
-            if annotated:
+        if annotated:
+            if len(buffer[2]) > 1:
+                objectPath = '@'.join(objectPath.split('@')[:-2])
+            try:
                 comments = findEditPath(objectEditsDict, objectPath)
                 for comment in list(set(comments)):
                     commentText = generateComment(editChecksDict, comment)
                     documentName.add_comment(hook.runs, text = commentText)
-        except KeyError:
-            pass
+            except KeyError:
+                pass
         codeList = "\n".join(buffer[2])
         hdr_cells[1].width = Cm(6)
         if len(buffer[2]) > 10:
@@ -890,7 +899,12 @@ def internal_func_doc(graph, documentName, editChecksDict=None, objectEditsDict=
             maxi = True
         else:
             maxi = False
-        internal_func_doc(graph, documentName, editChecksDict, objectEditsDict, '@'.join([objectPath, e[0]]), lvl, buffer, maxi, unique, uniqueList, annotated)
+        if i == 0:
+            first = True
+        else:
+            first = False
+        internal_func_doc(graph, documentName, editChecksDict, objectEditsDict, '@'.join([objectPath, e[0]]),
+                          lvl, buffer, maxi, unique, uniqueList, annotated, first)
 
 
 

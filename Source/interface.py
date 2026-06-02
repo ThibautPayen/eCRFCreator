@@ -79,6 +79,7 @@ input_path_var = tk.StringVar()
 output_path_var = tk.StringVar()
 generate_excel_var = tk.BooleanVar(value=True)
 generate_word_var = tk.BooleanVar(value=True)
+generate_annotated_word_var = tk.BooleanVar(value=True)
 generate_html_var = tk.BooleanVar(value=True)
 
 # ===================== Fonctions GUI =====================
@@ -148,6 +149,9 @@ def run_program():
         # ===================== Word =====================
         if generate_word_var.get():
             print_doc_xml(Pathin, os.path.join(output_path, f"{file_name}.docx"))
+        if generate_annotated_word_var.get():
+            print_doc_xml(Pathin, os.path.join(output_path, f"{file_name}_annotated.docx"), annotated=True)
+
 
         messagebox.showinfo("Succès", "Programme exécuté avec succès !")
 
@@ -180,6 +184,7 @@ checkbox_frame = tk.Frame(root, bg="#f7f5f2")
 checkbox_frame.pack(pady=10)
 tk.Checkbutton(checkbox_frame, text="Générer Excel", variable=generate_excel_var, bg="#f7f5f2", font=("Arial", 10)).pack(anchor="w")
 tk.Checkbutton(checkbox_frame, text="Générer Word", variable=generate_word_var, bg="#f7f5f2", font=("Arial", 10)).pack(anchor="w")
+tk.Checkbutton(checkbox_frame, text="Générer Word annoté", variable=generate_annotated_word_var, bg="#f7f5f2", font=("Arial", 10)).pack(anchor="w")
 tk.Checkbutton(checkbox_frame, text="Générer HTML", variable=generate_html_var, bg="#f7f5f2", font=("Arial", 10)).pack(anchor="w")
 
 # Bouton lancer

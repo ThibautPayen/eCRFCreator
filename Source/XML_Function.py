@@ -517,6 +517,18 @@ def create_graph(data):
                 dictionnary[guid]['Description'] = elem.find('Description').text
             except:
                 pass
+            try:
+                dictionnary[guid]['Hidden'] = elem.find('Hidden').text
+            except:
+                pass
+            try:
+                dictionnary[guid]['Disabled'] = elem.find('Disabled').text
+            except:
+                pass
+            try:
+                dictionnary[guid]['ReadOnly'] = elem.find('ReadOnly').text
+            except:
+                pass
     # Links
     for i in range(6):
         link = "Pro" + nodes[i] + nodes[i+1]
@@ -823,10 +835,15 @@ def internal_func_doc(graph, documentName, editChecksDict=None, objectEditsDict=
             typ = check_data_type(graph[head]['type'])
         except:
             typ = ''
-        try:
-            hidden = graph[head]['Hidden']
-        except:
-            hidden = False
+        color1 = 0
+        color2 = 0
+        color3 = 0
+        if graph[head]['Hidden'] == "True":
+            color1 = 127
+        if graph[head]['Disabled']== "True":
+            color2 = 127
+        if graph[head]['ReadOnly']== "True":
+            color3 = 127
         try:
             repeat = graph[head]['MaxOccurance']
             if int(repeat) > 1:
@@ -859,18 +876,17 @@ def internal_func_doc(graph, documentName, editChecksDict=None, objectEditsDict=
                 except KeyError:
                     pass
             else:
-                buffer = (desc, typ, list(), hidden)
+                buffer = (desc, typ, list(), (color1, color2, color3))
     except KeyError:
         buffer[2].append(graph[head]['Caption'])
     if len(buffer) > 0 and len(lns) == 0 and (maxi or tag != 'ProCodeListItem'):
         table = documentName.add_table(rows=1, cols=2)
-        if buffer[3] and buffer[3] == "True":
-            table.style = 'Medium Shading 1'
-        else:
-            table.style = 'Light Grid Accent 1'
+        table.style = 'Table Grid'
         hdr_cells = table.rows[0].cells
         hdr_cells[0].width = Cm(14)
-        hook = hdr_cells[0].add_paragraph(buffer[0].replace("\\r\\n", "\n"))
+        hook = hdr_cells[0].paragraphs[0].add_run(buffer[0].replace("\\r\\n", "\n"))
+        hook.font.color.rgb = RGBColor(buffer[3][0], buffer[3][1], buffer[3][2])
+
         if annotated:
             if len(buffer[2]) > 1:
                 objectPath = '@'.join(objectPath.split('@')[:-2])
@@ -878,7 +894,7 @@ def internal_func_doc(graph, documentName, editChecksDict=None, objectEditsDict=
                 comments = findEditPath(objectEditsDict, objectPath)
                 for comment in list(set(comments)):
                     commentText = generateComment(editChecksDict, comment)
-                    documentName.add_comment(hook.runs, text = commentText)
+                    documentName.add_comment(hook, text = commentText)
             except KeyError:
                 pass
         codeList = "\n".join(buffer[2])
@@ -887,9 +903,8 @@ def internal_func_doc(graph, documentName, editChecksDict=None, objectEditsDict=
             codeList = "\n".join(buffer[2][0:4] + ['...'] + buffer[2][-4:-1])
         if len(codeList)>0:
             para = hdr_cells[1].paragraphs[0].add_run(codeList)
-            para.font.color.rgb = RGBColor(255, 0, 0)
         else:
-            hdr_cells[1].text = buffer[1]
+            para = hdr_cells[1].paragraphs[0].add_run(buffer[1])
         buffer = list()
     ls = sorted(lns, key = lambda e:e[1])
     lvl = lvl + 1

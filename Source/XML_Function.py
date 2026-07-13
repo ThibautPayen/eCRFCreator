@@ -505,6 +505,10 @@ def create_graph(data):
             except:
                 pass
             try:
+                dictionnary[guid]['format'] = elem.find('ProDataTypeId').text
+            except:
+                pass
+            try:
                 if name != "ProCodeListItem":
                     dictionnary[guid]['child'].append((elem.find('ProCodeListGuid').text, 1))
             except:
@@ -831,10 +835,18 @@ def internal_func_doc(graph, documentName, editChecksDict=None, objectEditsDict=
         if unique and tag in ["ProTrial", "ProSite", "ProPatient", "ProVisit", "ProForm"]:
             if head in uniqueList: return
             uniqueList.append(head)
+        typ = ''
         try:
             typ = check_data_type(graph[head]['type'])
+            if graph[head]['type'] == "1":
+                if graph[head]['format'] == "4":
+                    typ += ': String'
+                elif graph[head]['format'] == "3":
+                    typ += ': Float'
+                elif graph[head]['format'] == "2":
+                    typ += ': Int'
         except:
-            typ = ''
+            pass
         color1 = 0
         color2 = 0
         color3 = 0
@@ -852,13 +864,13 @@ def internal_func_doc(graph, documentName, editChecksDict=None, objectEditsDict=
             repeat = ""
         try:
             if annotated:
-                OID = graph[head]['OID']
+                #OID = graph[head]['OID']
+                sasName = graph[head]['SasName']
                 if len(desc) > 0:
-                    desc += " [" + OID + "]"
-            else:
-                OID = ''
+                    #desc += " [" + OID + "]"
+                    desc += " [" + sasName + "]"
         except:
-            OID = ''
+            pass
         if len(desc) > 0:
             if len(typ) == 0:
                 try:
@@ -897,11 +909,17 @@ def internal_func_doc(graph, documentName, editChecksDict=None, objectEditsDict=
                     documentName.add_comment(hook, text = commentText)
             except KeyError:
                 pass
+        try:
+            codeListName = buffer[2].pop(0) + "\n"
+        except:
+            pass
         codeList = "\n".join(buffer[2])
         hdr_cells[1].width = Cm(6)
         if len(buffer[2]) > 10:
             codeList = "\n".join(buffer[2][0:4] + ['...'] + buffer[2][-4:-1])
         if len(codeList)>0:
+            title = hdr_cells[1].paragraphs[0].add_run(codeListName)
+            title.font.color.rgb = RGBColor(255,0,0)
             para = hdr_cells[1].paragraphs[0].add_run(codeList)
         else:
             para = hdr_cells[1].paragraphs[0].add_run(buffer[1])

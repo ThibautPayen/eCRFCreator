@@ -4,24 +4,15 @@ import xml.etree.ElementTree as ET
 import xlsxwriter
 from bs4 import BeautifulSoup
 from docx.shared import Cm
-
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
-from docx.oxml import OxmlElement
+import re
 from docx.oxml.ns import qn
 from docx.shared import Pt
-from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
 from docx.shared import RGBColor
-from bs4 import BeautifulSoup
 
-i_couleur=0
 def add_cover_page(document):
     from datetime import datetime
     from docx.enum.text import WD_ALIGN_PARAGRAPH
-    from docx.shared import Pt, RGBColor
-
 
     # 🎯 Grand espace haut (respiration)
     for _ in range(5):
@@ -87,7 +78,7 @@ def add_summary_table(graph, document, head):
         "ProSite": ("Site", 1),
         "ProPatient": ("Patient", 2),
         "ProVisit": ("Visit", 3),
-        "ProForm": ("", 4)  # 👉 vide pour Form
+        "ProForm": ("", 4)
     }
 
     def recurse(node_id):
@@ -103,7 +94,6 @@ def add_summary_table(graph, document, head):
         desc = node.get('Description') or node.get('Caption') or ""
         desc = BeautifulSoup(desc, "html.parser").get_text().strip()
 
-        # 👉 repeat
         info = ""
         try:
             if int(node.get('MaxOccurance', 0)) > 1:
@@ -111,13 +101,11 @@ def add_summary_table(graph, document, head):
         except:
             pass
 
-        # 👉 concat desc + info
         if info:
             desc = f"{desc} - {info}"
 
         niveau_label, level = niveau_map[tag]
 
-        # 👉 indentation avec tabulation
         indent = "  " * level
 
         row_cells = table.add_row().cells
@@ -126,7 +114,6 @@ def add_summary_table(graph, document, head):
         row_cells[1].text = indent + desc
         hdr_cells[1].width = Cm(18)
 
-        # 🎨 style léger mais efficace
         if tag == "ProVisit":
             for cell in row_cells:
                 cell.paragraphs[0].runs[0].bold = True
@@ -156,18 +143,6 @@ def set_table_borders(table):
 
     tblPr.append(borders)
 
-def set_cell_background(cell, color="D9EAF7"):  # bleu clair sympa
-    tc = cell._tc
-    tcPr = tc.get_or_add_tcPr()
-    
-    shd = OxmlElement('w:shd')
-    shd.set(qn('w:fill'), color)
-    
-    tcPr.append(shd)
-
-
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
 
 def prevent_row_split(row):
     tr = row._tr
@@ -273,10 +248,6 @@ def ajouter_display_pro_item(data):
 
             # Ajouter le champ Display
             if rep :data["ProItem"][key]["Display"] = rep
-
-
-
-
 
             # Partie du la nature de la var
             if value["Hidden"]=="True": Hidden="👻"
@@ -526,7 +497,15 @@ def create_graph(data):
             except:
                 pass
             try:
+                dictionnary[guid]['OID'] = elem.find('OID').text
+            except:
+                pass
+            try:
                 dictionnary[guid]['type'] = elem.find('ProControlTypeId').text
+            except:
+                pass
+            try:
+                dictionnary[guid]['format'] = elem.find('ProDataTypeId').text
             except:
                 pass
             try:
@@ -540,6 +519,18 @@ def create_graph(data):
                 pass
             try:
                 dictionnary[guid]['Description'] = elem.find('Description').text
+            except:
+                pass
+            try:
+                dictionnary[guid]['Hidden'] = elem.find('Hidden').text
+            except:
+                pass
+            try:
+                dictionnary[guid]['Disabled'] = elem.find('Disabled').text
+            except:
+                pass
+            try:
+                dictionnary[guid]['ReadOnly'] = elem.find('ReadOnly').text
             except:
                 pass
     # Links
@@ -558,6 +549,7 @@ def create_graph(data):
     for elem in data.iter("ProCodeListItem"):
         parent = elem.find("ProCodeListGuid").text
         child = elem.find("ProObjectGuid").text
+        guid = elem.find("ProObjectGuid").text
         order = int(elem.find("OrderNo").text)
         dictionnary[parent]['child'].append((child, order))
         dictionnary[child]['parent'].append(parent)
@@ -565,47 +557,95 @@ def create_graph(data):
         dictionnary[guid]['Value'] = elem.find('Value').text
     return dictionnary
 
-def create_edit_check_dictionnary(data):
-    dictionnary = dict()
-    keys = ["OID", "ProEditActionId", "TargetPath", "ActionExpression", "DataExpression"]
+def create_edit_check_dictionary(data):
+    dictionary = {}
+
+    keys = [
+        "OID",
+        "ProEditActionId",
+        "TargetPath",
+        "ActionExpression",
+        "DataExpression"
+    ]
+
+    hierarchy = {
+        "Trial": [
+            "TargetProTrialGuid",
+        ],
+    
+        "Site": [
+            "TargetProSiteGuid",
+        ],
+    
+        "Patient": [
+            "TargetProPatientGuid",
+        ],
+    
+        "Visit": [
+            "TargetProVisitGuid",
+        ],
+    
+        "Form": [
+            "TargetProFormGuid"
+        ],
+    
+        "Group": [
+            "TargetProGroupGuid",
+        ],
+    
+        "Item": [
+            "TargetProItemGuid",
+        ]
+    }
+
     for proedit in data.iter("ProEdit"):
-        guids = list()
-        try:
-            guids.append(proedit.find("ProItemGuid").text)
-        except AttributeError:
-             pass
-        try:
-            guids.append(proedit.find("ProGroupGuid").text)
-        except AttributeError:
-             pass
-        try:
-            guids.append(proedit.find("ProFormGuid").text)
-        except AttributeError:
-             pass
-        try:
-            guids.append(proedit.find("ProVisitGuid").text)
-        except AttributeError:
-             pass
-        try:
-            guids.append(proedit.find("ProPatientGuid").text)
-        except AttributeError:
-             pass
-        try:
-            guids.append(proedit.find("ProSiteGuid").text)
-        except AttributeError:
-             pass
-        try:
-            guids.append(proedit.find("ProTrialGuid").text)
-        except:
-             pass
-        OID = proedit.find('OID').text
-        dictionnary[OID] = dict()
-        if len(guids) == 0: print(OID)
+
+        guids = []
+        
+        for level, tags in hierarchy.items():
+        
+            value = None
+        
+            for tag in tags:
+                element = proedit.find(tag)
+        
+                if element is not None and element.text:
+                    value = element.text
+                    break
+        
+            if value:
+                guids.append(value)
+
+        oid_element = proedit.find("OID")
+
+        if oid_element is None or oid_element.text is None:
+            continue
+
+        oid = oid_element.text
+        dictionary[oid] = {}
+
+        if len(guids) == 0:
+            print(oid)
+
+        # Collect regular keys safely
         for k in keys:
-            sub = proedit.find(k).text
-            dictionnary[OID][k] = sub
-        dictionnary[OID]["lower"] = guids[0]
+            element = proedit.find(k)
+            dictionary[oid][k] = element.text if element is not None else None
+
+        dictionary[oid]["lower"] = guids[-1] if guids else None
+        dictionary[oid]["path"] = "@".join(guids)
+    return dictionary
+
+def create_objects_edit_check_dictionnary(edit_check_dictionary):
+    dictionnary = dict()
+    for k, v in edit_check_dictionary.items():
+        try:
+            dictionnary[v['path']].append(k)
+        except KeyError:
+            dictionnary[v['path']] = list()
+            dictionnary[v['path']].append(k)
     return dictionnary
+
 
 # Useless, does not function with return
 def recursive_move(graph, elem):
@@ -618,7 +658,7 @@ def recursive_move(graph, elem):
 
 def print_xls_from_edit_check(xmlFile, xlsName):
     data = ET.parse(xmlFile)
-    editChecks = create_edit_check_dictionnary(data)
+    editChecks = create_edit_check_dictionary(data)
     graph = create_graph(data)
     # Create an new Excel file and add a worksheet
     workbook = xlsxwriter.Workbook(xlsName)
@@ -693,22 +733,18 @@ def print_graph(graph, head, lvl=0, fileName=None):
         print_graph(graph, e[0], lvl, fileName)
 
 
-def print_doc_xml(xmlFile, docFile, head=None):
+def print_doc_xml(xmlFile, docFile, head=None, annotated=False):
     data = ET.parse(xmlFile)
     graph = create_graph(data)
     # Find the head
     if head == None:
         for k, v in graph.items():
-            if v['tag'] == 'ProPatient':
+            #if v['tag'] == 'ProPatient':
+            if v['tag'] == 'ProTrial':
                 head = k
                 break
     from docx import Document
     document = Document()
-    # document.add_heading("SUMMARY", level=1)
-    # internal_func_doc(graph, document, head=head, lvl=2, unique=False, summary=True)
-    # document.add_page_break()
-    # document.add_heading("CRF", level=1)
-
     # # Créer un style basé sur Titre1
     styles = document.styles
     if 'FormDescription' not in styles:
@@ -720,26 +756,30 @@ def print_doc_xml(xmlFile, docFile, head=None):
         font.bold = True
         font.color.rgb = RGBColor(0, 51, 102)           # Bleu foncé
 
-        # head = find_root(graph) # More than one node without parent
 
         add_cover_page(document)
         add_summary_table(graph, document, head)
         document.add_page_break()
+
+        if annotated:
+            editChecks = create_edit_check_dictionary(data)
+            objects_edit_check = create_objects_edit_check_dictionnary(editChecks)
+        else:
+            editChecks = None
+            objects_edit_check = None
+
         # Ajoute la fiche PAT au début du document 
         PAT = None
         for k, v in graph.items():
             if v['tag'] == 'ProForm' and v['Caption'] == "PAT":
                 PAT = k
                 break
-        internal_func_doc(graph, document, head=PAT, lvl=2, buffer=list())
+        internal_func_doc(graph, document, editChecks, objects_edit_check, objectPath=PAT, lvl=2, buffer=list(), annotated=annotated)
+        document.add_page_break()
         # Ajoute les fiches descendants de head
-        internal_func_doc(graph, document, head=head, lvl=2, buffer=list())
+        internal_func_doc(graph, document, editChecks, objects_edit_check, objectPath=head, lvl=0, buffer=list(), annotated=annotated)
         document.save(docFile)
 
-from docx.shared import Pt
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
 
 def set_cell_background(cell, color="D9EAF7"):
     """Applique un fond coloré à une cellule Word."""
@@ -750,16 +790,44 @@ def set_cell_background(cell, color="D9EAF7"):
     tcPr.append(shd)
 
 
+def findEditPath(objectEditsDict, path):
+    edits = list()
+    pathList = path.split('@')
+    for i in range(len(pathList)):
+        try:
+            k = '@'.join(pathList[i:])
+            edits += objectEditsDict[k]
+        except:
+            pass
+    return edits
 
 
+def generateComment(editDict, k):
+    v = editDict[k]
+    try:
+        action = BeautifulSoup(v['ActionExpression'], "html.parser").get_text()
+    except TypeError:
+        action = None
+    try:
+        expression = BeautifulSoup(v['DataExpression'], "html.parser").get_text()
+    except:
+        expression = None
+    comment = get_check_type(v['ProEditActionId']) + '\n'
+    if action: comment += 'ActionExpression:\n' + action
+    if expression: comment += '\n' + 'DataExpression:\n' + expression
+    return comment
 
-def internal_func_doc(graph, documentName, head=None, lvl=0, buffer=list(), maxi=False, unique=True,uniqueList=list(), summary=False):
+
+def internal_func_doc(graph, documentName, editChecksDict=None, objectEditsDict=None, objectPath=None, 
+                      lvl=0, buffer=list(), maxi=False, unique=True, uniqueList=list(), annotated=False,
+                      first=True):
+    try:
+        head = objectPath.split('@')[-1]
+    except:
+        print("The path have no length")
+        quit()
     lns = graph[head]['child']
     tag = graph[head]['tag']
-    if tag == 'ProVisit' and not summary:
-        documentName.add_page_break()
-    if summary and tag not in ["ProTrial", "ProSite", "ProPatient", "ProVisit", "ProForm"]:
-        return
     try:
         desc = graph[head]['Description'].strip()
         soup = BeautifulSoup(desc, "html.parser")
@@ -767,52 +835,94 @@ def internal_func_doc(graph, documentName, head=None, lvl=0, buffer=list(), maxi
         if unique and tag in ["ProTrial", "ProSite", "ProPatient", "ProVisit", "ProForm"]:
             if head in uniqueList: return
             uniqueList.append(head)
+        typ = ''
         try:
             typ = check_data_type(graph[head]['type'])
+            if graph[head]['type'] == "1":
+                if graph[head]['format'] == "4":
+                    typ += ': String'
+                elif graph[head]['format'] == "3":
+                    typ += ': Float'
+                elif graph[head]['format'] == "2":
+                    typ += ': Int'
         except:
-            typ = ''
-        try:
-            hidden = graph[head]['Hidden']
-        except:
-            hidden = False
-        try:
-            sasNam = graph[head]['SasName']
-        except:
-            sasNam = ''
+            pass
+        color1 = 0
+        color2 = 0
+        color3 = 0
+        if graph[head]['Hidden'] == "True":
+            color1 = 127
+        if graph[head]['Disabled']== "True":
+            color2 = 127
+        if graph[head]['ReadOnly']== "True":
+            color3 = 127
         try:
             repeat = graph[head]['MaxOccurance']
             if int(repeat) > 1:
                 desc += " ⟳"
         except:
             repeat = ""
+        try:
+            if annotated:
+                #OID = graph[head]['OID']
+                sasName = graph[head]['SasName']
+                if len(desc) > 0:
+                    #desc += " [" + OID + "]"
+                    desc += " [" + sasName + "]"
+        except:
+            pass
         if len(desc) > 0:
             if len(typ) == 0:
                 try:
-                    documentName.add_heading(desc, level=lvl)
+                    if lvl < 5 and not first:
+                        documentName.add_page_break()
+                    hook = documentName.add_heading(desc, level=lvl)
                 except ValueError:
-                    documentName.add_heading(desc, level=9)
+                    hook = documentName.add_heading(desc, level=9)
+                try:
+                    if annotated:
+                        comments = findEditPath(objectEditsDict, objectPath)
+                        for comment in list(set(comments)):
+                            commentText = generateComment(editChecksDict, comment)
+                            documentName.add_comment(hook.runs, text = commentText)
+                except KeyError:
+                    pass
             else:
-                buffer = (desc, typ, list(), hidden)
+                buffer = (desc, typ, list(), (color1, color2, color3))
     except KeyError:
         buffer[2].append(graph[head]['Caption'])
     if len(buffer) > 0 and len(lns) == 0 and (maxi or tag != 'ProCodeListItem'):
         table = documentName.add_table(rows=1, cols=2)
-        if buffer[3] and buffer[3] == "True":
-            table.style = 'Medium Shading 1'
-        else:
-            table.style = 'Light Grid Accent 1'
+        table.style = 'Table Grid'
         hdr_cells = table.rows[0].cells
         hdr_cells[0].width = Cm(14)
-        hdr_cells[0].text = buffer[0].replace("\\r\\n", "\n")
+        hook = hdr_cells[0].paragraphs[0].add_run(buffer[0].replace("\\r\\n", "\n"))
+        hook.font.color.rgb = RGBColor(buffer[3][0], buffer[3][1], buffer[3][2])
+
+        if annotated:
+            if len(buffer[2]) > 1:
+                objectPath = '@'.join(objectPath.split('@')[:-2])
+            try:
+                comments = findEditPath(objectEditsDict, objectPath)
+                for comment in list(set(comments)):
+                    commentText = generateComment(editChecksDict, comment)
+                    documentName.add_comment(hook, text = commentText)
+            except KeyError:
+                pass
+        try:
+            codeListName = buffer[2].pop(0) + "\n"
+        except:
+            pass
         codeList = "\n".join(buffer[2])
         hdr_cells[1].width = Cm(6)
         if len(buffer[2]) > 10:
             codeList = "\n".join(buffer[2][0:4] + ['...'] + buffer[2][-4:-1])
         if len(codeList)>0:
+            title = hdr_cells[1].paragraphs[0].add_run(codeListName)
+            title.font.color.rgb = RGBColor(255,0,0)
             para = hdr_cells[1].paragraphs[0].add_run(codeList)
-            para.font.color.rgb = RGBColor(255, 0, 0)
         else:
-            hdr_cells[1].text = buffer[1]
+            para = hdr_cells[1].paragraphs[0].add_run(buffer[1])
         buffer = list()
     ls = sorted(lns, key = lambda e:e[1])
     lvl = lvl + 1
@@ -822,7 +932,12 @@ def internal_func_doc(graph, documentName, head=None, lvl=0, buffer=list(), maxi
             maxi = True
         else:
             maxi = False
-        internal_func_doc(graph, documentName, e[0], lvl, buffer, maxi, unique, uniqueList, summary=summary)
+        if i == 0:
+            first = True
+        else:
+            first = False
+        internal_func_doc(graph, documentName, editChecksDict, objectEditsDict, '@'.join([objectPath, e[0]]),
+                          lvl, buffer, maxi, unique, uniqueList, annotated, first)
 
 
 
@@ -831,94 +946,3 @@ def find_parentals(graph, id):
         print(e)
         find_parentals(graph, e)
 
-# def internal_func_doc(graph, documentName, head=None, lvl=0, buffer=list(), maxi=False):
-#     lns = graph[head]['child']
-#     tag = graph[head]['tag']
-    
-#     try:
-#         desc = graph[head]['Description'].strip()
-#         soup = BeautifulSoup(desc, "html.parser")
-#         desc = soup.get_text()
-        
-#         try:
-#             typ = check_data_type(graph[head]['type'])
-#         except:
-#             typ = ''
-#         try:
-#             sasNam = graph[head]['SasName']
-#         except:
-#             sasNam = ''
-#         try:
-#             repeat = graph[head]['MaxOccurance']
-#             if int(repeat) > 1:
-#                 desc += " 🔁:" + repeat
-#         except:
-#             repeat = ""
-        
-#         if len(desc) > 0:
-#             # Si c'est une fiche, on centre le titre
-#             if tag == 'ProForm':
-#                 documentName.add_page_break()
-#                 para = documentName.add_paragraph(desc, style='FormDescription')
-
-#                 para.alignment = WD_ALIGN_PARAGRAPH.CENTER
-#                 run = para.runs[0]
-#                 run.bold = True
-#                 run.font.size = Pt(16)
-#             # Si c'est un groupe, on stylise le titre
-#             elif tag == 'ProGroup':
-#                 para = documentName.add_paragraph(desc)
-#                 para.alignment = WD_ALIGN_PARAGRAPH.LEFT
-#                 run = para.runs[0]
-#                 run.bold = True
-#                 run.font.size = Pt(12)
-#                 run.font.color.rgb = RGBColor(0, 51, 102)  # bleu foncé
-#             else:
-#                 buffer = (desc, typ, list())
-#     except:
-#         buffer[2].append(graph[head]['Caption'])
-    
-#     # Si on est au bout d'une branche et qu'on doit écrire le tableau
-#     if len(buffer) > 0 and len(lns) == 0 and (maxi or tag != 'ProCodeListItem'):
-#         table = documentName.add_table(rows=1, cols=2)
-#         set_table_borders(table)
-#         table.width = Cm(20)
-#         row = table.rows[0]
-#         prevent_row_split(row)
-#         hdr_cells = table.rows[0].cells
-#         hdr_cells[0].text = buffer[0].replace("\\r\\n", "\n")
-#         hdr_cells[0].width = Cm(13)
-#         codeList = "\n".join(buffer[2]) if buffer[2] else ""
-#         if codeList and len(buffer[2]) > 10:
-#             codeList = "\n".join(buffer[2][0:4] + ['...'] + buffer[2][-4:-1])
-#         # Version correcte en Python
-#         if codeList:
-#             display_value = codeList
-#         elif buffer[1] == 'Date':
-#             display_value = "📅 DD/MM/YYYY"
-#         else:
-#             display_value = buffer[1]
-#         hdr_cells[1].text = display_value
-#         hdr_cells[1].width = Cm(5)
-#         hdr_cells[1].alignment = WD_ALIGN_PARAGRAPH.RIGHT
-
-#         cell = hdr_cells[1]
-#         cell.text = display_value
-#         cell.width = Cm(5)
-
-#         # ⚡ alignement sur le paragraphe interne
-#         cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
-#         for i, row in enumerate(table.rows):
-#             global i_couleur 
-#             i_couleur+=1
-#             color = "D9EAF7" if i_couleur % 2 == 0 else "FFFFFF"  # bleu clair / blanc
-#             for cell in row.cells:
-#                 set_cell_background(cell, color=color)
-
-#         buffer = list()
-    
-#     # Parcours récursif
-#     ls = sorted(lns, key=lambda e: e[1])
-#     for i, e in enumerate(ls):
-#         internal_func_doc(graph, documentName, e[0], lvl + 1, buffer, maxi=(i == len(ls) - 1))
-    
